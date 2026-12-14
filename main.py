@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-
+from fastapi import FastAPI, Response
 app = FastAPI()
 
 # In-memory "database": a plain list. Everything here is lost when the server stops.
@@ -13,7 +13,9 @@ tasks = [
 ]
 class TaskCreate(BaseModel):
     title: str | None = None
-
+class TaskUpdate(BaseModel):
+    title: str | None = None
+    done: bool | None = None
 
 def find_task(task_id: int):
     for task in tasks:
@@ -62,3 +64,32 @@ def create_task(body: TaskCreate):
     new_task = {"id": new_id, "title": body.title.strip(), "done": False}
     tasks.append(new_task)
     return new_task
+
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, body: TaskUpdate):
+    task = find_task(task_id)
+    if task is None:
+        return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+
+    if body.title is None and body.done is None:
+        return JSONResponse(status_code=400, content={"error": "send at least one of: title, done"})
+
+    if body.title is not None and body.title.strip() == "":
+        return JSONResponse(status_code=400, content={"error": "title cannot be empty"})
+
+    if body.title is not None:
+        task["title"] = body.title.strip()
+    if body.done is not None:
+        task["done"] = body.done
+
+    return task
+
+
+@app.delete("/tasks/{task_id}", status_code=204)
+def delete_task(task_id: int):
+    task = find_task(task_id)
+    if task is None:
+        return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+
+    tasks.remove(task)
+    return Response(status_code=204)
