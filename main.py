@@ -121,14 +121,17 @@ def create_task(body: TaskCreate):
     if body.title is None or body.title.strip() == "":
         return JSONResponse(status_code=400, content={"error": "title is required and cannot be empty"})
 
-    if tasks:
-        new_id = max(task["id"] for task in tasks) + 1
-    else:
-        new_id = 1
+    title = body.title.strip()
 
-    new_task = {"id": new_id, "title": body.title.strip(), "done": False}
-    tasks.append(new_task)
-    return new_task
+    conn = get_connection()
+    cursor = conn.execute(
+        "INSERT INTO tasks (title, done) VALUES (?, ?)", (title, 0)
+    )
+    conn.commit()
+    new_id = cursor.lastrowid
+    conn.close()
+
+    return {"id": new_id, "title": title, "done": False}
 
 
 @app.put("/tasks/{task_id}", summary="Update a task's title and/or done")
