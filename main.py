@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+import sqlite3
 
 app = FastAPI(
     title="Task API",
@@ -15,6 +16,43 @@ tasks = [
     {"id": 3, "title": "Push to GitHub", "done": False},
 ]
 
+DB_PATH = "tasks.db"
+
+
+def get_connection():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    conn = get_connection()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY,
+            title TEXT NOT NULL,
+            done BOOLEAN NOT NULL DEFAULT 0
+        )
+        """
+    )
+
+    count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
+    if count == 0:
+        conn.executemany(
+            "INSERT INTO tasks (title, done) VALUES (?, ?)",
+            [
+                ("Learn FastAPI", 0),
+                ("Build CRUD API", 0),
+                ("Push to GitHub", 0),
+            ],
+        )
+
+    conn.commit()
+    conn.close()
+
+
+init_db()
 
 class TaskCreate(BaseModel):
     title: str | None = None
