@@ -54,6 +54,22 @@ def init_db():
 
 init_db()
 
+
+def row_to_task(row):
+    return {"id": row["id"], "title": row["title"], "done": bool(row["done"])}
+
+
+def get_task_by_id(task_id: int):
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT id, title, done FROM tasks WHERE id = ?", (task_id,)
+    ).fetchone()
+    conn.close()
+    if row is None:
+        return None
+    return row_to_task(row)
+
+
 class TaskCreate(BaseModel):
     title: str | None = None
 
@@ -86,12 +102,15 @@ def health():
 
 @app.get("/tasks", summary="List all tasks")
 def list_tasks():
-    return tasks
+    conn = get_connection()
+    rows = conn.execute("SELECT id, title, done FROM tasks ORDER BY id").fetchall()
+    conn.close()
+    return [row_to_task(row) for row in rows]
 
 
 @app.get("/tasks/{task_id}", summary="Get one task by id")
 def get_task(task_id: int):
-    task = find_task(task_id)
+    task = get_task_by_id(task_id)
     if task is None:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
     return task
