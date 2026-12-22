@@ -5,16 +5,9 @@ import sqlite3
 
 app = FastAPI(
     title="Task API",
-    description="A simple to-do list API with full CRUD. Data is kept in memory and resets when the server restarts.",
+    description="A simple to-do list API with full CRUD. Tasks are stored in a SQLite database (tasks.db), so they survive a restart.",
     version="1.0",
 )
-
-# In-memory "database": a plain list. Everything here is lost when the server stops.
-tasks = [
-    {"id": 1, "title": "Learn FastAPI", "done": False},
-    {"id": 2, "title": "Build CRUD API", "done": False},
-    {"id": 3, "title": "Push to GitHub", "done": False},
-]
 
 DB_PATH = "tasks.db"
 
@@ -79,13 +72,6 @@ class TaskUpdate(BaseModel):
     done: bool | None = None
 
 
-def find_task(task_id: int):
-    for task in tasks:
-        if task["id"] == task_id:
-            return task
-    return None
-
-
 @app.get("/", summary="Describe the API")
 def home():
     return {
@@ -136,7 +122,7 @@ def create_task(body: TaskCreate):
 
 @app.put("/tasks/{task_id}", summary="Update a task's title and/or done")
 def update_task(task_id: int, body: TaskUpdate):
-    task = find_task(task_id)
+    task = get_task_by_id(task_id)
     if task is None:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
@@ -151,14 +137,26 @@ def update_task(task_id: int, body: TaskUpdate):
     if body.done is not None:
         task["done"] = body.done
 
+    conn = get_connection()
+    conn.execute(
+        "UPDATE tasks SET title = ?, done = ? WHERE id = ?",
+        (task["title"], int(task["done"]), task_id),
+    )
+    conn.commit()
+    conn.close()
+
     return task
 
 
 @app.delete("/tasks/{task_id}", status_code=204, summary="Delete a task")
 def delete_task(task_id: int):
-    task = find_task(task_id)
+    task = get_task_by_id(task_id)
     if task is None:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
-    tasks.remove(task)
+    conn = get_connection()
+    conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    conn.commit()
+    conn.close()
+
     return Response(status_code=204)
