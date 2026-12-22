@@ -1,8 +1,8 @@
 # Task API
 
-A small to-do list API built with FastAPI. You can create, read, update and delete tasks (full CRUD). Tasks are stored in memory, so they reset every time the server restarts.
+A small to-do list API built with FastAPI. You can create, read, update and delete tasks (full CRUD). Tasks are stored in a SQLite database, so they survive a server restart.
 
-Built for the FlyRank Internship, Backend Track, Week 2.
+Built for the FlyRank Internship, Backend Track, Weeks 2 and 3.
 
 ## How to run
 
@@ -23,6 +23,38 @@ fastapi dev main.py
 ```
 
 The API runs at http://localhost:8000 and the interactive docs are at http://localhost:8000/docs.
+
+## Database
+
+The API stores tasks in SQLite, using Python's built-in `sqlite3` module.
+
+**Why SQLite:** the whole database is one file, there's no server to install or run, and the data stays after a restart. That's all a small API like this needs.
+
+**Where it lives:** `tasks.db` in the project folder. It's created automatically the first time the server starts, along with the `tasks` table and three example tasks. The examples are only added when the table is empty, so restarting doesn't duplicate them. The file is in `.gitignore`, so every clone starts with a fresh database.
+
+The `tasks` table:
+
+| Column | Type | Notes |
+|---|---|---|
+| id | INTEGER | primary key, set by the database |
+| title | TEXT | required |
+| done | BOOLEAN | stored as 0 or 1, returned as true or false |
+
+All queries use `?` placeholders, so user input is never pasted into the SQL text.
+
+### Looking at the data
+
+I opened `tasks.db` in DB Browser for SQLite:
+
+![DB Browser](docs/db-browser.png)
+
+One query I ran by hand:
+
+```sql
+SELECT COUNT(*) FROM tasks;
+```
+
+It returned 4: the three seeded tasks plus one I created through the API. After running `UPDATE tasks SET done = 1;` in DB Browser, `GET /tasks` showed every task as done straight away, without restarting the server, because the API and DB Browser read the same file.
 
 ## Endpoints
 
@@ -60,4 +92,4 @@ On Windows, run curl commands in Command Prompt (`cmd`), not PowerShell. PowerSh
 
 ## What happens on restart
 
-I created a few tasks, restarted the server, and called `GET /tasks` again. Only the 3 starting tasks were left, because the list lives in the program's memory and is rebuilt from the code every time the server starts. A database would keep the data on disk, which is what Week 3 is for.
+In Week 2 the tasks lived in a Python list, so a restart wiped them. Now they're saved in `tasks.db`. I created two tasks, restarted the server, and both were still there.
