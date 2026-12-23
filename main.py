@@ -1,66 +1,16 @@
 from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-import sqlite3
+
+import sqlite_repo as repo
 
 app = FastAPI(
     title="Task API",
-    description="A simple to-do list API with full CRUD. Tasks are stored in a SQLite database (tasks.db), so they survive a restart.",
+    description="A simple to-do list API with full CRUD. Tasks are stored in a database, so they survive a restart.",
     version="1.0",
 )
 
-DB_PATH = "tasks.db"
-
-
-def get_connection():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def init_db():
-    conn = get_connection()
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS tasks (
-            id INTEGER PRIMARY KEY,
-            title TEXT NOT NULL,
-            done BOOLEAN NOT NULL DEFAULT 0
-        )
-        """
-    )
-
-    count = conn.execute("SELECT COUNT(*) FROM tasks").fetchone()[0]
-    if count == 0:
-        conn.executemany(
-            "INSERT INTO tasks (title, done) VALUES (?, ?)",
-            [
-                ("Learn FastAPI", 0),
-                ("Build CRUD API", 0),
-                ("Push to GitHub", 0),
-            ],
-        )
-
-    conn.commit()
-    conn.close()
-
-
-init_db()
-
-
-def row_to_task(row):
-    return {"id": row["id"], "title": row["title"], "done": bool(row["done"])}
-
-
-def get_task_by_id(task_id: int):
-    conn = get_connection()
-    row = conn.execute(
-        "SELECT id, title, done FROM tasks WHERE id = ?", (task_id,)
-    ).fetchone()
-    conn.close()
-    if row is None:
-        return None
-    return row_to_task(row)
+repo.init_db()
 
 
 class TaskCreate(BaseModel):
@@ -88,15 +38,12 @@ def health():
 
 @app.get("/tasks", summary="List all tasks")
 def list_tasks():
-    conn = get_connection()
-    rows = conn.execute("SELECT id, title, done FROM tasks ORDER BY id").fetchall()
-    conn.close()
-    return [row_to_task(row) for row in rows]
+    return repo.list_tasks()
 
 
 @app.get("/tasks/{task_id}", summary="Get one task by id")
 def get_task(task_id: int):
-    task = get_task_by_id(task_id)
+    task = repo.get_task(task_id)
     if task is None:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
     return task
@@ -107,22 +54,12 @@ def create_task(body: TaskCreate):
     if body.title is None or body.title.strip() == "":
         return JSONResponse(status_code=400, content={"error": "title is required and cannot be empty"})
 
-    title = body.title.strip()
-
-    conn = get_connection()
-    cursor = conn.execute(
-        "INSERT INTO tasks (title, done) VALUES (?, ?)", (title, 0)
-    )
-    conn.commit()
-    new_id = cursor.lastrowid
-    conn.close()
-
-    return {"id": new_id, "title": title, "done": False}
+    return repo.create_task(body.title.strip())
 
 
 @app.put("/tasks/{task_id}", summary="Update a task's title and/or done")
 def update_task(task_id: int, body: TaskUpdate):
-    task = get_task_by_id(task_id)
+    task = repo.get_task(task_id)
     if task is None:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
@@ -132,31 +69,17 @@ def update_task(task_id: int, body: TaskUpdate):
     if body.title is not None and body.title.strip() == "":
         return JSONResponse(status_code=400, content={"error": "title cannot be empty"})
 
-    if body.title is not None:
-        task["title"] = body.title.strip()
-    if body.done is not None:
-        task["done"] = body.done
+    title = body.title.strip() if body.title is not None else task["title"]
+    done = body.done if body.done is not None else task["done"]
 
-    conn = get_connection()
-    conn.execute(
-        "UPDATE tasks SET title = ?, done = ? WHERE id = ?",
-        (task["title"], int(task["done"]), task_id),
-    )
-    conn.commit()
-    conn.close()
-
-    return task
+    return repo.update_task(task_id, title, done)
 
 
 @app.delete("/tasks/{task_id}", status_code=204, summary="Delete a task")
 def delete_task(task_id: int):
-    task = get_task_by_id(task_id)
+    task = repo.get_task(task_id)
     if task is None:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
-    conn = get_connection()
-    conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
-    conn.commit()
-    conn.close()
-
+    repo.delete_task(task_id)
     return Response(status_code=204)
