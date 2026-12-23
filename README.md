@@ -1,68 +1,59 @@
 # Task API
 
-A small to-do list API built with FastAPI. You can create, read, update and delete tasks (full CRUD). Tasks are stored in a SQLite database, so they survive a server restart.
+A small to-do list API built with FastAPI. You can create, read, update and delete tasks (full CRUD). Tasks are stored in PostgreSQL, and the app and database run together in Docker with one command.
 
-Built for the FlyRank Internship, Backend Track, Weeks 2 and 3.
+Built for the FlyRank Internship, Backend Track, Weeks 2 and 3. The storage changed three times: a Python list (W2), a SQLite file (W3 A2), and now Postgres in Docker (W3 A3). The API stayed the same.
 
 ## How to run
 
-You need Python 3.10 or newer.
+You need Docker Desktop.
 
 ```bash
 git clone https://github.com/hasan-murad1/fastapi-crud-task-api.git
 cd fastapi-crud-task-api
-python -m venv venv
-venv\Scripts\activate        # on Mac/Linux: source venv/bin/activate
-pip install -r requirements.txt
+cp .env.example .env        # on Windows cmd: copy .env.example .env
+docker compose up --build
 ```
 
-Start the server with one command:
+The API runs at http://localhost:8000 and the docs are at http://localhost:8000/docs. The table and three example tasks are created on first start.
 
-```bash
-fastapi dev main.py
+## Settings
+
+Copy `.env.example` to `.env` and set:
+
+| Variable | What it is |
+|---|---|
+| `POSTGRES_PASSWORD` | Password for the Postgres user. Docker Compose reads it from `.env`. |
+| `DATABASE_URL` | Used only when running the app outside Docker. Inside Docker Compose the app gets its own URL that points at the `db` service. |
+
+`.env` is in `.gitignore`, so the real password never goes to GitHub.
+
+## How the code is laid out
+
+- `main.py`: the routes and validation
+- `postgres_repo.py`: every Postgres query
+- `sqlite_repo.py`: the same functions for SQLite, kept from A2 for comparison
+
+Both repository files have the same functions: `init_db`, `list_tasks`, `get_task`, `create_task`, `update_task`, `delete_task`.
+
+**What changed in the routes, honestly:** in A2 my SQL was written inside the routes. So before adding Postgres, I moved it into `sqlite_repo.py` (commit "Move SQLite code into a repository module"). After that, switching to Postgres changed one line in `main.py`:
+
+```python
+import postgres_repo as repo   # was: import sqlite_repo as repo
 ```
 
-The API runs at http://localhost:8000 and the interactive docs are at http://localhost:8000/docs.
+No route, validation or status code changed. The same curl checks pass on both.
 
-### Database (Postgres in Docker)
+## Docker setup
 
-```bash
-docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks -p 5433:5432 -v taskdata:/var/lib/postgresql -d postgres
-```
+- `Dockerfile`: builds the app image from `python:3.12-slim`
+- `compose.yaml`: two services, `api` and `db`
+  - the app reaches the database at `db:5432`, not `localhost`
+  - the password comes from `.env`, not from the compose file
+  - a healthcheck makes the app wait until Postgres is ready
+  - the volume `taskdata` keeps the data
 
-Port 5433 is used because I already have a local PostgreSQL on 5432. The volume is mounted at `/var/lib/postgresql` because Postgres 18 and newer images no longer accept `/var/lib/postgresql/data`.
-
-## Database
-
-The API stores tasks in SQLite, using Python's built-in `sqlite3` module.
-
-**Why SQLite:** the whole database is one file, there's no server to install or run, and the data stays after a restart. That's all a small API like this needs.
-
-**Where it lives:** `tasks.db` in the project folder. It's created automatically the first time the server starts, along with the `tasks` table and three example tasks. The examples are only added when the table is empty, so restarting doesn't duplicate them. The file is in `.gitignore`, so every clone starts with a fresh database.
-
-The `tasks` table:
-
-| Column | Type | Notes |
-|---|---|---|
-| id | INTEGER | primary key, set by the database |
-| title | TEXT | required |
-| done | BOOLEAN | stored as 0 or 1, returned as true or false |
-
-All queries use `?` placeholders, so user input is never pasted into the SQL text.
-
-### Looking at the data
-
-I opened `tasks.db` in DB Browser for SQLite:
-
-![DB Browser](docs/db-browser.png)
-
-One query I ran by hand:
-
-```sql
-SELECT COUNT(*) FROM tasks;
-```
-
-It returned 4: the three seeded tasks plus one I created through the API. After running `UPDATE tasks SET done = 1;` in DB Browser, `GET /tasks` showed every task as done straight away, without restarting the server, because the API and DB Browser read the same file.
+The volume is mounted at `/var/lib/postgresql`, not `/var/lib/postgresql/data`. Postgres 18 and newer refuse to start with the old path. I found this when my first container stopped straight away and `docker logs` explained why.
 
 ## Endpoints
 
@@ -81,23 +72,31 @@ Every error comes back as JSON, for example `{"error": "Task 99 not found"}`.
 ## Example request
 
 ```
-> curl -i -X POST http://localhost:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"Buy milk\"}"
+> curl -i -X POST http://localhost:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"Survive restart\"}"
 
 HTTP/1.1 201 Created
-date: Mon, 14 Dec 2026 07:54:38 GMT
+date: Wed, 23 Dec 2026 14:40:09 GMT
 server: uvicorn
-content-length: 40
+content-length: 47
 content-type: application/json
 
-{"id":4,"title":"Buy milk","done":false}
+{"id":4,"title":"Survive restart","done":false}
 ```
 
-On Windows, run curl commands in Command Prompt (`cmd`), not PowerShell. PowerShell breaks the quotes in the JSON body.
+On Windows, run curl in Command Prompt (`cmd`), not PowerShell. PowerShell breaks the quotes in the JSON body.
+
+## Proof that data survives a restart
+
+1. Started the stack with `docker compose up`.
+2. Created a task called "Survive restart" (the request above).
+3. Ran `docker compose down`, which removes both containers.
+4. Ran `docker compose up` again.
+5. `GET /tasks` still returned "Survive restart", because the rows live in the `taskdata` volume, not in the containers.
+
+The data in Postgres:
+
+![Postgres data](docs/postgres.png)
 
 ## Swagger UI
 
 ![Swagger UI](docs/swagger.png)
-
-## What happens on restart
-
-In Week 2 the tasks lived in a Python list, so a restart wiped them. Now they're saved in `tasks.db`. I created two tasks, restarted the server, and both were still there.
