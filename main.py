@@ -2,7 +2,7 @@ from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-import sqlite_repo as repo
+import postgres_repo as repo
 
 app = FastAPI(
     title="Task API",

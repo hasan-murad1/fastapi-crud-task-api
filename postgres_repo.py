@@ -49,3 +49,26 @@ def get_task(task_id):
             "SELECT id, title, done FROM tasks WHERE id = %s", (task_id,)
         ).fetchone()
     return row
+
+def create_task(title):
+    with get_connection() as conn:
+        row = conn.execute(
+            "INSERT INTO tasks (title, done) VALUES (%s, %s) RETURNING id, title, done",
+            (title, False),
+        ).fetchone()
+    return row
+
+
+def update_task(task_id, title, done):
+    with get_connection() as conn:
+        row = conn.execute(
+            "UPDATE tasks SET title = %s, done = %s WHERE id = %s RETURNING id, title, done",
+            (title, done, task_id),
+        ).fetchone()
+    return row
+
+
+def delete_task(task_id):
+    with get_connection() as conn:
+        conn.execute("DELETE FROM tasks WHERE id = %s", (task_id,))
+    
