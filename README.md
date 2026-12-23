@@ -24,6 +24,14 @@ fastapi dev main.py
 
 The API runs at http://localhost:8000 and the interactive docs are at http://localhost:8000/docs.
 
+### Database (Postgres in Docker)
+
+```bash
+docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks -p 5433:5432 -v taskdata:/var/lib/postgresql -d postgres
+```
+
+Port 5433 is used because I already have a local PostgreSQL on 5432. The volume is mounted at `/var/lib/postgresql` because Postgres 18 and newer images no longer accept `/var/lib/postgresql/data`.
+
 ## Database
 
 The API stores tasks in SQLite, using Python's built-in `sqlite3` module.
